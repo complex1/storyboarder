@@ -13,6 +13,8 @@ import { LayersPanel } from './LayersPanel'
 import { ReferencePanel } from './ReferencePanel'
 import { PropertiesPanel } from '../editor/PropertiesPanel'
 import { BRUSH_TEXTURES, makeLayer, normalizeDrawing } from './drawingDoc'
+import { samplePointerPressure } from './pressureUtils'
+import { commitAbsoluteDrag } from './konvaDrag'
 import type { BrushTexture, DrawEl, DrawLayer, Tool } from './types'
 
 const THUMB_W = 360
@@ -67,6 +69,7 @@ export function DrawingEditor(): JSX.Element {
   const trRefs = useRef<Map<string, Konva.Transformer>>(new Map())
   const groupRefs = useRef<Map<string, Konva.Group>>(new Map())
   const shapeRefs = useRef<Map<string, Konva.Node>>(new Map())
+  const layerDragOrigin = useRef({ x: 0, y: 0 })
   const drawing = useRef(false)
   const dirty = useRef(false)
   const spaceDown = useRef(false)
@@ -223,9 +226,12 @@ export function DrawingEditor(): JSX.Element {
     return p ? { x: p.x, y: p.y } : null
   }
 
+  const getPressure = (e: Konva.KonvaEventObject<PointerEvent>): number =>
+    samplePointerPressure(e.evt)
+
   const panning = tool === 'pan' || spaceDown.current
 
-  const onPointerDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>): void => {
+  const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>): void => {
     if (panning || transformingLayerId) return
     if (tool === 'select') {
       if (e.target === e.target.getStage()) setSelectedId(null)
@@ -266,6 +272,8 @@ export function DrawingEditor(): JSX.Element {
     const id = nanoid(8)
     const layerId = activeLayer.id
     if (tool === 'pencil' || tool === 'brush' || tool === 'eraser') {
+      const pressure = getPressure(e)
+      const pressureSensitive = e.evt.pointerType === 'pen'
       setElements((els) => [
         ...els,
         {
@@ -273,6 +281,8 @@ export function DrawingEditor(): JSX.Element {
           layerId,
           type: 'free',
           points: [pos.x, pos.y],
+          pressures: [pressure],
+          pressureSensitive,
           stroke: color,
           strokeWidth: tool === 'brush' ? size * 2 : size,
           erase: tool === 'eraser',
@@ -303,15 +313,25 @@ export function DrawingEditor(): JSX.Element {
     }
   }
 
-  const onPointerMove = (): void => {
+  const onPointerMove = (e: Konva.KonvaEventObject<PointerEvent>): void => {
     if (!drawing.current) return
     const pos = getPos()
     if (!pos) return
+    const pressure = getPressure(e)
     setElements((els) => {
       const last = els[els.length - 1]
       if (!last) return els
       const rest = els.slice(0, -1)
-      if (last.type === 'free') return [...rest, { ...last, points: [...last.points, pos.x, pos.y] }]
+      if (last.type === 'free') {
+        return [
+          ...rest,
+          {
+            ...last,
+            points: [...last.points, pos.x, pos.y],
+            pressures: [...(last.pressures ?? [1]), pressure]
+          }
+        ]
+      }
       if (last.type === 'line' || last.type === 'arrow')
         return [...rest, { ...last, points: [last.points[0], last.points[1], pos.x, pos.y] }]
       if (last.type === 'rect') return [...rest, { ...last, width: pos.x - last.x, height: pos.y - last.y }]
@@ -641,13 +661,10 @@ export function DrawingEditor(): JSX.Element {
                 if (e.target === e.target.getStage()) setStagePos({ x: e.target.x(), y: e.target.y() })
               }}
               onWheel={onWheel}
-              onMouseDown={onPointerDown}
-              onMouseMove={onPointerMove}
-              onMouseUp={onPointerUp}
-              onTouchStart={onPointerDown}
-              onTouchMove={onPointerMove}
-              onTouchEnd={onPointerUp}
-              style={{ cursor }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              style={{ cursor, touchAction: 'none' }}
             >
               {/* Background */}
               <Layer listening={false}>
@@ -680,13 +697,28 @@ export function DrawingEditor(): JSX.Element {
                       scaleX={layer.scaleX}
                       scaleY={layer.scaleY}
                       rotation={layer.rotation}
+                      draggable={transformingLayerId === layer.id}
+                      onDragStart={() => {
+                        if (transformingLayerId !== layer.id) return
+                        layerDragOrigin.current = { x: layer.x, y: layer.y }
+                        recordHistory()
+                      }}
+                      onDragEnd={(e) => {
+                        if (transformingLayerId !== layer.id) return
+                        const pos = commitAbsoluteDrag(e.target, layerDragOrigin.current.x, layerDragOrigin.current.y)
+                        updateLayer(layer.id, pos, true)
+                      }}
+                      onTransformStart={() => {
+                        if (transformingLayerId !== layer.id) return
+                        layerDragOrigin.current = { x: layer.x, y: layer.y }
+                      }}
                       onTransformEnd={(e) => {
                         const node = e.target
+                        const pos = commitAbsoluteDrag(node, layerDragOrigin.current.x, layerDragOrigin.current.y)
                         updateLayer(
                           layer.id,
                           {
-                            x: node.x(),
-                            y: node.y(),
+                            ...pos,
                             scaleX: node.scaleX(),
                             scaleY: node.scaleY(),
                             rotation: node.rotation()
@@ -707,29 +739,18 @@ export function DrawingEditor(): JSX.Element {
                             registerRef={registerShapeRef}
                           />
                         ))}
+                      {transformingLayerId === layer.id && (
+                        <Rect
+                          x={0}
+                          y={0}
+                          width={DESIGN_W}
+                          height={DESIGN_H}
+                          fill="black"
+                          opacity={0}
+                          listening
+                        />
+                      )}
                     </Group>
-                    {/* Invisible (but hit-testable) full-canvas handle to drag the whole layer. */}
-                    {transformingLayerId === layer.id && (
-                      <Rect
-                        x={0}
-                        y={0}
-                        width={DESIGN_W}
-                        height={DESIGN_H}
-                        fill="#000"
-                        opacity={0}
-                        draggable
-                        onDragStart={() => recordHistory()}
-                        onDragMove={(e) => {
-                          const dx = e.target.x()
-                          const dy = e.target.y()
-                          e.target.position({ x: 0, y: 0 })
-                          setLayers((ls) =>
-                            ls.map((l) => (l.id === layer.id ? { ...l, x: l.x + dx, y: l.y + dy } : l))
-                          )
-                          dirty.current = true
-                        }}
-                      />
-                    )}
                     <Transformer
                       ref={(node) => {
                         if (node) trRefs.current.set(layer.id, node)

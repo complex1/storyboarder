@@ -36,6 +36,10 @@ export interface BaseEl {
 export interface FreeEl extends BaseEl {
   type: 'free'
   points: number[]
+  /** Per-point stylus pressure (0–1), parallel to `points`. */
+  pressures?: number[]
+  /** True when the stroke was drawn with a stylus (always use pressure rendering). */
+  pressureSensitive?: boolean
   stroke: string
   strokeWidth: number
   erase: boolean

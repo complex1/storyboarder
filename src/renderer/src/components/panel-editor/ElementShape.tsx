@@ -3,6 +3,9 @@ import { Line, Ellipse, Arrow, Text, Rect } from 'react-konva'
 import type Konva from 'konva'
 import type { DrawEl } from './types'
 import { freeRenderProps } from './drawingDoc'
+import { hasVariedPressure } from './pressureUtils'
+import { commitAbsoluteDrag, commitRelativeDrag } from './konvaDrag'
+import { PressureStroke } from './PressureStroke'
 import { URLImage } from './URLImage'
 
 export function ElementShape({
@@ -24,6 +27,12 @@ export function ElementShape({
   }
 
   if (el.type === 'free') {
+    if (el.pressureSensitive && el.pressures?.length) {
+      return <PressureStroke el={el} />
+    }
+    if (el.pressures && hasVariedPressure(el.pressures)) {
+      return <PressureStroke el={el} />
+    }
     const p = freeRenderProps(el)
     return (
       <Line
@@ -56,9 +65,7 @@ export function ElementShape({
         onMouseDown={select}
         onTap={select}
         onDragEnd={(e) => {
-          const dx = e.target.x()
-          const dy = e.target.y()
-          e.target.position({ x: 0, y: 0 })
+          const { dx, dy } = commitRelativeDrag(e.target)
           onChange(el.id, { points: el.points.map((v, i) => v + (i % 2 === 0 ? dx : dy)) })
         }}
       />
@@ -80,9 +87,7 @@ export function ElementShape({
         onMouseDown={select}
         onTap={select}
         onDragEnd={(e) => {
-          const dx = e.target.x()
-          const dy = e.target.y()
-          e.target.position({ x: 0, y: 0 })
+          const { dx, dy } = commitRelativeDrag(e.target)
           onChange(el.id, { points: el.points.map((v, i) => v + (i % 2 === 0 ? dx : dy)) })
         }}
       />
@@ -103,16 +108,19 @@ export function ElementShape({
         draggable={selectable}
         onMouseDown={select}
         onTap={select}
-        onDragEnd={(e) => onChange(el.id, { x: e.target.x(), y: e.target.y() })}
+        onDragEnd={(e) => {
+          const pos = commitAbsoluteDrag(e.target, el.x, el.y)
+          onChange(el.id, pos)
+        }}
         onTransformEnd={(e) => {
           const node = e.target
           const sx = node.scaleX()
           const sy = node.scaleY()
           node.scaleX(1)
           node.scaleY(1)
+          const pos = commitAbsoluteDrag(node, el.x, el.y)
           onChange(el.id, {
-            x: node.x(),
-            y: node.y(),
+            ...pos,
             width: Math.max(5, node.width() * sx),
             height: Math.max(5, node.height() * sy)
           })
@@ -135,16 +143,19 @@ export function ElementShape({
         draggable={selectable}
         onMouseDown={select}
         onTap={select}
-        onDragEnd={(e) => onChange(el.id, { x: e.target.x(), y: e.target.y() })}
+        onDragEnd={(e) => {
+          const pos = commitAbsoluteDrag(e.target, el.x, el.y)
+          onChange(el.id, pos)
+        }}
         onTransformEnd={(e) => {
           const node = e.target
           const sx = node.scaleX()
           const sy = node.scaleY()
           node.scaleX(1)
           node.scaleY(1)
+          const pos = commitAbsoluteDrag(node, el.x, el.y)
           onChange(el.id, {
-            x: node.x(),
-            y: node.y(),
+            ...pos,
             radiusX: Math.max(3, el.radiusX * sx),
             radiusY: Math.max(3, el.radiusY * sy)
           })
@@ -170,13 +181,17 @@ export function ElementShape({
           const value = window.prompt('Edit text:', el.text)
           if (value !== null) onChange(el.id, { text: value })
         }}
-        onDragEnd={(e) => onChange(el.id, { x: e.target.x(), y: e.target.y() })}
+        onDragEnd={(e) => {
+          const pos = commitAbsoluteDrag(e.target, el.x, el.y)
+          onChange(el.id, pos)
+        }}
         onTransformEnd={(e) => {
           const node = e.target
           const sx = node.scaleX()
           node.scaleX(1)
           node.scaleY(1)
-          onChange(el.id, { fontSize: Math.max(8, el.fontSize * sx) })
+          const pos = commitAbsoluteDrag(node, el.x, el.y)
+          onChange(el.id, { ...pos, fontSize: Math.max(8, el.fontSize * sx) })
         }}
       />
     )

@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX } from 'react'
 import { Image as KonvaImage } from 'react-konva'
 import type Konva from 'konva'
 import type { ImageEl } from './types'
+import { commitAbsoluteDrag } from './konvaDrag'
 
 export function URLImage({
   el,
@@ -37,16 +38,19 @@ export function URLImage({
       draggable={draggable}
       onMouseDown={onSelect}
       onTap={onSelect}
-      onDragEnd={(e) => onChange({ x: e.target.x(), y: e.target.y() })}
+      onDragEnd={(e) => {
+        const pos = commitAbsoluteDrag(e.target, el.x, el.y)
+        onChange(pos)
+      }}
       onTransformEnd={(e) => {
         const node = e.target
         const scaleX = node.scaleX()
         const scaleY = node.scaleY()
         node.scaleX(1)
         node.scaleY(1)
+        const pos = commitAbsoluteDrag(node, el.x, el.y)
         onChange({
-          x: node.x(),
-          y: node.y(),
+          ...pos,
           width: Math.max(10, node.width() * scaleX),
           height: Math.max(10, node.height() * scaleY)
         })
