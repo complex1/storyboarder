@@ -1,0 +1,27 @@
+{
+  "include": [
+    "electron.vite.config.ts",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/shared/**/*"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "lib": ["ES2022"],
+    "types": ["electron-vite/node", "node"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "target": "ES2022",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": false,
+    "baseUrl": ".",
+    "outDir": "out-tsc/node",
+    "paths": {
+      "@shared/*": ["src/shared/*"]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+appId: com.plutolabs.storyteller
+productName: Pluto Storyteller
+directories:
+  buildResources: build
+  output: dist
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml,package-lock.json}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+asarUnpack:
+  - resources/**
+  - '**/*.node'
+mac:
+  target:
+    - dmg
+  category: public.app-category.graphics-design
+win:
+  target:
+    - nsis
+linux:
+  target:
+    - AppImage
+  category: Graphics
+npmRebuild: true
